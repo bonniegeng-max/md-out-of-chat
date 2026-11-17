@@ -40,7 +40,11 @@ Run the file through this skill. It produces:
 
 - **A local HTML file** — opens in any mobile browser, with proper tables, code blocks with language labels and **one-tap copy**
 
+- **A share-ready long-image PNG** (v1.8.0) — one image to forward: `python3 md2share.py note.md --long-image`
+
 - **一个本地 HTML 文件** — 任何手机浏览器都能打开，表格对齐、代码带语言标签 + **一键复制**
+
+- **一张能直接转发的手机长图**（v1.8.0）— `--long-image` 一条命令出图
 
 A public web URL is only generated when you explicitly ask for it and your agent has a trusted deploy tool.
 
@@ -93,11 +97,26 @@ The agent decides the right output based on your explicit request:
 | 场景 · Scenario | 输出 · Output |
 |-----------------|---------------|
 | 没有特别说明 · No specific output requested | 本地 HTML · Local HTML file |
-| "截图/图片" · "screenshot/image" | 本 skill 不生成图片：HTML 已生成，转 PNG 由宿主自带工具完成 · No PNG output: HTML is ready, PNG rendering is up to the host's own tools |
+| "出长图 / 手机长图 / 转成长图" · "long image" | **长图 PNG（750px @2x）+ 兜底长图版 HTML** · Long-image PNG + fallback HTML（v1.8.0） |
 | "公开链接/URL" 且有部署工具 · "public link/URL" with deploy tool | Web URL（需用户明确确认 · requires explicit confirmation） |
-| "发给朋友" · "send to friend" | 生成 HTML 文件后由用户转发 · Generate HTML, then forward the file |
+| "发给朋友" · "send to friend" | 长图 PNG 或 HTML，拿去就能转发 · Long-image PNG or HTML, ready to forward |
 
 The default is always local-first. A public URL is never generated silently.
+
+### Long image export · 长图导出（v1.8.0）
+
+聊完的东西想直接转给朋友？一张长图比一段文本好用：微信里发图即读、排版不散、相册能存。
+
+```bash
+python3 md2share.py note.md --long-image            # 长图 PNG（750px @2x）+ 兜底 HTML
+python3 md2share.py note.md --long-image=640        # 自定义宽度（480–1600）
+python3 md2share.py ~/notes --since=today --long-image   # 批量长图
+```
+
+- **零安装 · Zero installs** — 截图用本机已有的 Chrome / Chromium / Edge / Brave 无头模式（只找，绝不下载安装）；没有浏览器就只出长图版 HTML，自己在浏览器里整页截图也行。 Uses a Chromium-family browser already on the machine; without one it degrades to the long-image HTML and says so.
+- **为图重排 · Re-layouted for images** — 固定宽度、字号加大；表格和代码改为折行（图片里滚动区等于被裁掉）；目录 / 主题切换 / 复制按钮隐藏（截图里是死的假 UI）；外链把网址印在文字后面（图片里的链接点不动）。 Tables and code wrap instead of scrolling; TOC, theme toggle and copy buttons are omitted; external links print their URL.
+- **出图前隐私自检 · Privacy gate** — 自动扫手机号 / 身份证 / 邮箱 / 疑似密钥 / 长卡号，只报类别和数量（不打印原文）。长图比文本更容易被随手转发，命中时先提醒再出图。
+- **无水印 · No watermark** — 页脚只有文档标题和生成时间。
 
 ### Batch export · 批量导出（v1.6.0）
 

@@ -24,7 +24,11 @@ EMBED_LOCAL_IMAGES = 'auto'
 SINCE = None
 
 USAGE = ("用法: python md2share.py <md文件> [输出html] [--embed-local-images=auto]\n"
-         "      python md2share.py <目录> [输出目录] [--since=today|week|7d|YYYY-MM-DD]")
+         "      python md2share.py <目录> [输出目录] [--since=today|week|7d|YYYY-MM-DD]\n"
+         "      python md2share.py <md文件> --long-image[=750] [--png-scale=2] [--long-html-only]\n"
+         "\n长图模式（v1.8.0）：输出一张手机可读的长图 PNG（默认 750px 宽 @2x），\n"
+         "同时保留一份长图版 HTML 作为兜底。不装任何依赖：用本机已有的\n"
+         "Chrome / Chromium / Edge 无头截图；没有浏览器时只出长图版 HTML。")
 
 
 def parse_since(val, now=None):
@@ -991,18 +995,421 @@ document.querySelectorAll('.copy-btn').forEach(btn => {
         "</html>\n"
     )
 
+# ============================================================
+# 长图导出（v1.8.0）
+# ============================================================
+# 设计取舍：长图不是"把网页截个图"，它有三个硬约束，网页版 CSS 一条都不满足：
+#   1. 不能横向滚动 —— 滚动区在图片里等于被裁掉，表格/代码必须换行
+#   2. 不能有交互控件 —— 复制按钮、主题开关截进图里就是死的假 UI
+#   3. 不能有目录 —— 图片里的锚点是废的，只会白占版面
+# 所以长图走独立 CSS + 独立页面壳，正文仍复用同一套 render_html，保证两种出口长得一致。
+
+LONG_IMAGE = False      # 是否启用长图模式
+LONG_WIDTH = 750        # 画布宽度（CSS px）
+PNG_SCALE = 2           # 输出倍率：2 = 1500px 宽，手机上看不糊
+LONG_KEEP_ONLY_HTML = False   # 只要长图版 HTML，不尝试截图
+
+LONG_CSS = """
+:root {
+  --primary: #1F4E79;
+  --accent: #3B7DD8;
+  --card: #FFFFFF;
+  --text: #333333;
+  --text-light: #666666;
+  --border: #E1E5EB;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: #FFFFFF; }
+body {
+  width: %(width)dpx;
+  margin: 0 auto;
+  background: #FFFFFF;
+  color: var(--text);
+  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 17.5px;
+  line-height: 1.85;
+  padding: 44px 40px 36px;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%%;
+}
+.container { width: 100%%; }
+.title {
+  color: var(--primary);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.35;
+  border-bottom: 3px solid var(--primary);
+  padding-bottom: 14px;
+  margin-bottom: 26px;
+}
+h1, h2, h3, h4, h5, h6 { color: var(--primary); font-weight: 600; line-height: 1.4; }
+h1 { font-size: 28px; margin: 34px 0 16px; }
+h2 {
+  font-size: 24px;
+  margin: 36px 0 16px;
+  padding-left: 12px;
+  border-left: 5px solid var(--accent);
+}
+h3 { font-size: 20.5px; margin: 28px 0 12px; }
+h4, h5, h6 { font-size: 18px; margin: 22px 0 10px; color: var(--text); }
+p { margin: 14px 0; }
+ul, ol { margin: 14px 0; padding-left: 26px; }
+li { margin: 7px 0; }
+li > ul, li > ol { margin: 7px 0; }
+strong { color: #1a1a1a; font-weight: 600; }
+em { color: var(--text-light); }
+a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(59,125,216,.35); word-break: break-all; }
+/* 图片里的链接点不动，把地址直接印在文字后面 */
+a[href^="http"]::after {
+  content: " (" attr(href) ")";
+  font-size: 12.5px;
+  color: #9AA5B1;
+  border: 0;
+  word-break: break-all;
+}
+a[href^="#"]::after { content: ""; }
+code {
+  font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  background: #F0F3F8;
+  color: #C0392B;
+  border-radius: 4px;
+  padding: 2px 5px;
+  word-break: break-word;
+}
+/* 代码块：不滚动、不裁切，整段折行 */
+.code-block {
+  margin: 18px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #FAFBFD;
+}
+.code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #EDF1F7;
+  border-bottom: 1px solid var(--border);
+  padding: 7px 14px;
+}
+.code-lang {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: #5B6B7C;
+  text-transform: uppercase;
+}
+.copy-btn { display: none; }
+.code-block pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow: visible;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #2B2B2B;
+}
+.code-block pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+/* 表格：拆掉横向滚动，允许单元格折行 */
+.table-wrap { overflow: visible; margin: 18px 0; }
+table {
+  width: 100%%;
+  border-collapse: collapse;
+  font-size: 15.5px;
+  table-layout: fixed;
+}
+th, td {
+  border: 1px solid var(--border);
+  padding: 9px 11px;
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+th {
+  background: var(--primary);
+  color: #FFFFFF;
+  font-weight: 600;
+  white-space: normal;
+}
+tbody tr:nth-child(even) { background: #F7F9FC; }
+blockquote {
+  margin: 18px 0;
+  padding: 12px 18px;
+  border-left: 4px solid var(--accent);
+  background: #F7F9FC;
+  color: #4A5568;
+  border-radius: 0 6px 6px 0;
+}
+blockquote p { margin: 6px 0; }
+.md-hr { border: 0; border-top: 1px solid var(--border); margin: 30px 0; }
+/* 图片里目录的锚点是废的，整块隐藏 */
+.toc { display: none !important; }
+.footnotes { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 14.5px; color: var(--text-light); }
+.md-footer {
+  margin-top: 34px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  font-size: 13px;
+  color: #9AA5B1;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+"""
+
+
+def find_chromium():
+    """找本机已有的 Chromium 系浏览器。找不到就返回 None —— 不装、不下载任何东西。"""
+    import shutil
+    import platform
+
+    candidates = []
+    if platform.system() == 'Darwin':
+        candidates += [
+            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+            '/Applications/Chromium.app/Contents/MacOS/Chromium',
+            '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+            '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+        ]
+    for name in ('google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser',
+                 'microsoft-edge', 'msedge', 'brave-browser', 'chrome'):
+        p = shutil.which(name)
+        if p:
+            candidates.append(p)
+    if platform.system() == 'Windows':
+        candidates += [
+            r'C:\Program Files\Google\Chrome\Application\chrome.exe',
+            r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+            r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+        ]
+    for c in candidates:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+PRIVACY_PATTERNS = [
+    ('手机号', re.compile(r'(?<!\d)1[3-9]\d{9}(?!\d)')),
+    ('身份证号', re.compile(r'(?<!\d)\d{17}[\dXx](?!\d)')),
+    ('邮箱', re.compile(r'[\w.+-]+@[\w-]+\.[\w.]{2,}')),
+    ('疑似密钥', re.compile(r'(?:sk-|ghp_|gho_|AKIA|AIza)[A-Za-z0-9_\-]{12,}')),
+    ('银行卡号', re.compile(r'(?<!\d)\d{16,19}(?!\d)')),
+]
+
+
+def scan_privacy(md_text):
+    """出图前的隐私自检。
+
+    长图比文本更容易被随手转发（转发一张图不用看内容，转发一段文字要先读一遍），
+    所以这里只在长图模式下触发。刻意不打印命中的原文，只报类别和数量——
+    否则日志本身又成了泄露源。
+    """
+    findings = []
+    for label, pat in PRIVACY_PATTERNS:
+        hits = pat.findall(md_text)
+        if hits:
+            findings.append((label, len(hits)))
+    return findings
+
+
+def build_long_page(content_html, title="md2view", width=750):
+    """长图专用页面壳：固定宽度、无 JS、无交互控件、无目录。"""
+    # 用 body.scrollHeight 而不是 documentElement 的：后者会被视口高度托底，
+    # 内容比视口短时就会截出一大截空白。
+    meta_js = (
+        "<script>window.addEventListener('load',function(){"
+        "var h=Math.ceil(document.body.scrollHeight);"
+        "var m=document.createElement('meta');"
+        "m.setAttribute('name','md-height');m.setAttribute('content',h);"
+        "document.head.appendChild(m);});</script>"
+    )
+    stamp = datetime.now().strftime('%Y-%m-%d %H:%M')
+    footer = (
+        "<div class=\"md-footer\">"
+        f"<span>{html.escape(title)}</span>"
+        f"<span>生成于 {stamp}</span>"
+        "</div>"
+    )
+    return (
+        "<!DOCTYPE html>\n"
+        "<html lang=\"zh-CN\">\n"
+        "<head>\n"
+        "<meta charset=\"UTF-8\">\n"
+        f"<meta name=\"viewport\" content=\"width={width}, initial-scale=1.0\">\n"
+        f"<title>{html.escape(title)}</title>\n"
+        f"<style>{LONG_CSS % {'width': width}}</style>\n"
+        f"{meta_js}\n"
+        "</head>\n"
+        "<body>\n"
+        "<div class=\"container\">\n"
+        + content_html + "\n"
+        + footer + "\n"
+        "</div>\n"
+        "</body>\n"
+        "</html>\n"
+    )
+
+
+def _run_chrome(chrome, extra_args, timeout):
+    """跑一次无头 Chrome，先按常规参数，失败了再补 --no-sandbox 重试。
+
+    为什么不一上来就 --no-sandbox：它会关掉 Chrome 的进程沙箱。对一个只渲染
+    用户自己 markdown 的本地工具来说风险不大，但没必要默认关——先按正常参数试，
+    只有在受限环境（容器、CI、某些公司策略机）里报错时才降级重试。
+    每次都用一次性的 user-data-dir，绝不碰用户已登录的 Chrome 配置。
+    """
+    import subprocess
+    import shutil as _shutil
+    import tempfile
+
+    base = [chrome, '--headless=new', '--disable-gpu',
+            '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
+            '--disable-extensions', '--disable-background-networking',
+            '--disable-sync', '--virtual-time-budget=4000']
+
+    last_err = None
+    for extra in ([], ['--no-sandbox', '--disable-dev-shm-usage']):
+        profile = tempfile.mkdtemp(prefix='md2share-chrome-')
+        try:
+            cmd = base + [f'--user-data-dir={profile}'] + extra + extra_args
+            r = subprocess.run(cmd, capture_output=True, timeout=timeout)
+            if r.returncode == 0:
+                return r
+            last_err = (r.stderr or b'').decode('utf-8', 'ignore')[-300:]
+        except (subprocess.TimeoutExpired, OSError) as e:
+            last_err = str(e)
+        finally:
+            _shutil.rmtree(profile, ignore_errors=True)
+    if last_err:
+        print(f"[md2share] Chrome 执行失败：{last_err}", file=sys.stderr)
+    return None
+
+
+def measure_page_height(chrome, html_path, width, timeout=120):
+    """第一遍：让页面把 scrollHeight 写进 <meta>，再用 --dump-dom 读回来。
+
+    为什么不能直接截全页：无头 Chrome 的 --screenshot 只截视口，全页截图得先知道高度。
+    CDP 的 captureBeyondViewport 要 websocket，标准库没有；两遍渲染是纯标准库能做到的最稳办法。
+    """
+    import urllib.parse
+
+    url = 'file://' + urllib.parse.quote(str(html_path.resolve()))
+    r = _run_chrome(chrome, [
+        f'--window-size={width},1600',
+        '--dump-dom', url,
+    ], timeout=timeout)
+    if r is None:
+        return None
+    dom = r.stdout.decode('utf-8', 'ignore')
+    m = (re.search(r'name="md-height"\s+content="(\d+)"', dom)
+         or re.search(r'content="(\d+)"\s+name="md-height"', dom))
+    return int(m.group(1)) if m else None
+
+
+def capture_png(chrome, html_path, png_path, width, height, scale=2, timeout=180):
+    """第二遍：按测出来的高度整页截图，默认 2 倍图。"""
+    import urllib.parse
+
+    url = 'file://' + urllib.parse.quote(str(html_path.resolve()))
+    _run_chrome(chrome, [
+        f'--window-size={width},{height}',
+        f'--force-device-scale-factor={scale}',
+        '--default-background-color=FFFFFFFF',
+        f'--screenshot={png_path.resolve()}',
+        url,
+    ], timeout=timeout)
+    return png_path.exists() and png_path.stat().st_size > 1024
+
+
+def convert_to_long_image(md_path, base_output=None):
+    """md → 长图版 HTML（+ 尽力产出 PNG）。返回 (html_path, png_path or None)。"""
+    md_text = md_path.read_text(encoding='utf-8')
+    blocks, footnotes = parse_md(md_text)
+    has_h1 = any(b['type'] == 'h' and b['level'] == 1 for b in blocks)
+    title = None if has_h1 else md_path.stem
+    content = render_html(blocks, title=title, base_dir=md_path.parent, footnotes=footnotes)
+
+    html_path = (base_output.with_suffix('.long.html') if base_output
+                 else md_path.with_suffix('.long.html'))
+    html_doc = build_long_page(content, title=md_path.stem, width=LONG_WIDTH)
+    html_path.write_text(html_doc, encoding='utf-8')
+
+    # —— 出图前隐私自检（长图更容易被随手转发，转发前不一定有人细读） ——
+    findings = scan_privacy(md_text)
+    if findings:
+        detail = '、'.join(f'{k}×{n}' for k, n in findings)
+        print(f"[md2share] ⚠️ 隐私自检：检测到 {detail}。"
+              f"长图可能被随手转发，请先确认是否要出图。", file=sys.stderr)
+
+    if LONG_KEEP_ONLY_HTML:
+        return html_path, None
+
+    chrome = find_chromium()
+    if not chrome:
+        print("[md2share] 未找到 Chrome/Chromium/Edge，已只生成长图版 HTML。"
+              "可以直接在浏览器里打开并整页截图，或安装任一 Chromium 系浏览器后重跑。",
+              file=sys.stderr)
+        return html_path, None
+
+    height = measure_page_height(chrome, html_path, LONG_WIDTH)
+    if not height:
+        print("[md2share] 未能测出页面高度，已保留长图版 HTML，请手动整页截图。",
+              file=sys.stderr)
+        return html_path, None
+
+    height = min(height + 4, 20000)   # 兜底：超长文档不超过 20000px
+    if height >= 20000:
+        print("[md2share] 文档太长，长图已按 20000px 截断。建议拆分后分段出图。",
+              file=sys.stderr)
+    png_path = (base_output.with_suffix('.long.png') if base_output
+                else md_path.with_suffix('.long.png'))
+    ok = capture_png(chrome, html_path, png_path, LONG_WIDTH, height, PNG_SCALE)
+    if not ok:
+        print("[md2share] 截图未成功，已保留长图版 HTML。", file=sys.stderr)
+        return html_path, None
+    return html_path, png_path
+
+
 def parse_cli(argv):
     """解析命令行参数。格式: md2share.py <md> [output] [--embed-local-images=auto]
 
     --embed-local-images=all 已弃用（v1.5.0 起内嵌始终沙箱在 .md 目录内）；
     传入 all 时按 auto 处理并打印弃用提示，保证旧调用不报错。
     """
-    global EMBED_LOCAL_IMAGES, SINCE
+    global EMBED_LOCAL_IMAGES, SINCE, LONG_IMAGE, LONG_WIDTH, PNG_SCALE, LONG_KEEP_ONLY_HTML
     positional = []
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a == '--since' or a.startswith('--since='):
+        if a == '--long-image' or a.startswith('--long-image='):
+            LONG_IMAGE = True
+            if '=' in a:
+                val = a.split('=', 1)[1].strip()
+                if val.isdigit() and 480 <= int(val) <= 1600:
+                    LONG_WIDTH = int(val)
+                else:
+                    print("[md2share] --long-image 的宽度需在 480~1600 之间", file=sys.stderr)
+                    sys.exit(1)
+        elif a == '--png-scale' or a.startswith('--png-scale='):
+            if '=' in a:
+                val = a.split('=', 1)[1]
+            elif i + 1 < len(argv):
+                i += 1
+                val = argv[i]
+            else:
+                print(USAGE)
+                sys.exit(1)
+            if val not in ('1', '2', '3'):
+                print("[md2share] --png-scale 只支持 1 / 2 / 3", file=sys.stderr)
+                sys.exit(1)
+            PNG_SCALE = int(val)
+        elif a == '--long-html-only':
+            LONG_KEEP_ONLY_HTML = True
+        elif a == '--since' or a.startswith('--since='):
             if '=' in a:
                 val = a.split('=', 1)[1]
             elif i + 1 < len(argv):
@@ -1042,7 +1449,10 @@ def parse_cli(argv):
 
 
 def convert_one(md_path, output_path):
-    """把单个 .md 渲染成 .html 并写入。"""
+    """把单个 .md 渲染成 .html 并写入。长图模式下改走长图出口。"""
+    if LONG_IMAGE:
+        html_path, png_path = convert_to_long_image(md_path, output_path)
+        return [p for p in (png_path, html_path) if p]
     md_text = md_path.read_text(encoding='utf-8')
     blocks, footnotes = parse_md(md_text)
     # 正文自带 h1 时不再注入文件名标题，避免双标题
@@ -1052,6 +1462,7 @@ def convert_one(md_path, output_path):
                           footnotes=footnotes)
     html_doc = build_page(content, title=md_path.stem)
     output_path.write_text(html_doc, encoding='utf-8')
+    return [output_path]
 
 
 def main():
@@ -1082,9 +1493,9 @@ def main():
         written = []
         for p in targets:
             dest = (out_dir / (p.stem + '.html')) if out_dir else p.with_suffix('.html')
-            convert_one(p, dest)
-            written.append(dest)
-        print(f"✅ 批量完成：{len(written)} 个文件")
+            written.extend(convert_one(p, dest))
+        label = "长图" if LONG_IMAGE else "文件"
+        print(f"✅ 批量完成：{len(targets)} 个源文件 → {len(written)} 个{label}")
         for w in written:
             print(f"   - {w}")
         return
@@ -1094,8 +1505,15 @@ def main():
         sys.exit(1)
 
     output_path = Path(positional[1]) if len(positional) > 1 else src.with_suffix('.html')
-    convert_one(src, output_path)
-    print(f"✅ 已生成: {output_path}")
+    written = convert_one(src, output_path)
+    if LONG_IMAGE:
+        if len(written) > 1 and written[0].suffix == '.png':
+            print(f"✅ 长图已生成: {written[0]}（{LONG_WIDTH * PNG_SCALE}px 宽）")
+            print(f"   兜底 HTML: {written[1]}")
+        else:
+            print(f"✅ 长图版 HTML 已生成: {written[0]}")
+    else:
+        print(f"✅ 已生成: {output_path}")
 
 if __name__ == '__main__':
     main()
