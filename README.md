@@ -1,5 +1,8 @@
 # md-out-of-chat
 
+> 在 IM 里 AI 写的 Markdown 手机上看不了？md-out-of-chat 是一个纯本地、零依赖的转换器，把 .md 变成手机浏览器能直接打开的网页——表格对齐、代码一键复制、可选长截图，内容不上传。用法：对 agent 说「用 md-out-of-chat 转换这份 md」。
+
+
 > **一句话定位**：纯本地、零依赖的 Markdown 转换器——把一个 `.md` 变成手机浏览器能直接打开、能直接发出去阅读的网页 / 长图；内容全程不离开你的电脑，无需 API Key、云账号或任何外部服务。
 
 > **Pulling Markdown out of chat, into something people can actually read.**
@@ -256,3 +259,7 @@ Because that's exactly what it does. Markdown **lives well** in chat (AI writes 
 ## License
 
 MIT — see `LICENSE`.
+
+---
+
+巴扎嘿（AI 实操分享）· 博客：bonnieai.me · 更多 skill：ClawHub @bonniegeng-max
