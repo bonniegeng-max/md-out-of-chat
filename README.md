@@ -1,5 +1,9 @@
 # md-out-of-chat
 
+[![CI](https://github.com/bonniegeng-max/md-out-of-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/bonniegeng-max/md-out-of-chat/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
+
 > 在 IM 里 AI 写的 Markdown 手机上看不了？md-out-of-chat 是一个纯本地、零依赖的转换器，把 .md 变成手机浏览器能直接打开的网页——表格对齐、代码一键复制、可选长截图，内容不上传。用法：对 agent 说「用 md-out-of-chat 转换这份 md」。
 
 
@@ -193,15 +197,66 @@ There are other "md to html" skills (`awesome-copilot/markdown-to-html`, `haidan
 
 ---
 
+## Architecture · 代码结构
+
+单文件 CLI，纯标准库。按处理阶段分层，每层都可独立测试：
+
+```
+md2share.py
+├── 解析层  parse_md() → blocks[]      # Markdown → 结构化 block 列表
+│           split_row() / build_list_tree()
+├── 安全层  resolve_image_path()        # 路径沙箱：只允许 .md 同目录及子目录
+│           check_image_magic()         # magic bytes 校验，防伪装扩展名
+│           scan_privacy()              # 出图前敏感信息自检
+│           link_repl()                 # 协议白名单，只放行 http/https/mailto
+├── 渲染层  render_inline() / render_html() / render_list()
+│           highlight_code()            # 单遍 tokenizer，注释/字符串/关键字不串色
+│           render_mermaid_block()      # Mermaid 无渲染器时降级为结构摘要
+└── 导出层  build_page() / build_long_page()
+            _run_chrome() → measure_page_height() → capture_png()
+```
+
+**几个刻意的设计取舍**（写在代码注释里，这里汇总）：
+
+- **零依赖是决策不是遗漏** —— 只用标准库，任何环境 `python3` 即可跑，不装包、不联网
+- **图片内嵌沙箱化** —— 绝对路径永不内嵌，`../` 遍历被 `is_relative_to()` 阻断
+- **长图两遍渲染** —— 无头 Chrome 的 `--screenshot` 只截视口，先测高再整页截；CDP 需要 websocket，标准库做不到
+- **Chrome 失败先重试再降级** —— 不一上来就 `--no-sandbox`（那会关掉进程沙箱），只在受限环境报错时才降级
+- **隐私自检只报类别不报原文** —— 否则日志本身又成了泄露源
+
+### 质量保障
+
+| 环节 | 工具 | 状态 |
+|---|---|---|
+| 单元测试 | `unittest`（56 个用例，覆盖解析/安全/渲染三条线） | `tests/test_md2share.py` |
+| Lint | `ruff` | 配置见 `pyproject.toml` |
+| 类型检查 | `mypy` | 核心函数全量标注 |
+| CI | GitHub Actions | Python 3.10–3.13 四版本矩阵 + 端到端 smoke |
+
+本地跑全套：
+
+```bash
+python3 -m unittest discover -s tests -v
+ruff check md2share.py tests/
+mypy md2share.py --ignore-missing-imports
+```
+
+---
+
 ## Files · 文件
 
 - `SKILL.md` — English spec (the one the agent reads)
 - `SKILL.zh.md` — 中文 spec (你读这个)
 - `md2share.py` — the core script: md → local mobile-friendly HTML
+- `tests/test_md2share.py` — 56 个单元测试（零依赖，`unittest` 直跑）
+- `.github/workflows/ci.yml` — CI：测试矩阵 + lint + 类型检查 + smoke
+- `pyproject.toml` — 项目元数据与 ruff / mypy 配置
+- `requirements-dev.txt` — 开发期依赖（运行时依赖为空）
 - `build_and_deploy.sh` — helper to build a local `dist/` folder
 - `demo.md` — a tiny example to test with
 - `LICENSE` — MIT
 - `README.md` — 你现在看的这个
+
 
 ---
 

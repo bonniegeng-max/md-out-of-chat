@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: unit tests (py${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.11', '3.12', '3.13']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Byte-compile check
+        run: python -m py_compile md2share.py
+
+  lint:
+    name: lint & type check
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Ruff lint
+        run: ruff check md2share.py tests/
+
+      - name: Mypy type check
+        run: mypy md2share.py --ignore-missing-imports
+
+  smoke:
+    name: end-to-end smoke
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run the real CLI on a sample document
+        run: |
+          cat > /tmp/sample.md <<'EOF'
+          # 标题
+
+          一段中文正文，带 **加粗** 和 `行内代码`。
+
+          | 列 A | 列 B |
+          | --- | --- |
+          | 1 | 2 |
+
+          - 列表项一
+          - 列表项二
+
+          ```python
+          print("hello")
+          ```
+          EOF
+          python md2share.py /tmp/sample.md /tmp/sample.html
+          test -s /tmp/sample.html
+          grep -q "<h1" /tmp/sample.html
+          grep -q "<table" /tmp/sample.html
+          grep -q "code-block" /tmp/sample.html
+          echo "smoke ok"
