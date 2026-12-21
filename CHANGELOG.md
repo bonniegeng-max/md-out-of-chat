@@ -2,15 +2,19 @@
 
 Markdown 转手机网页 · MD Out of Chat（`md-out-of-chat`）的版本变更记录。
 
-- 最新版本：**1.9.1**（待发布）
+- 最新版本：**1.9.2**
 - 发布渠道：[ClawHub](https://clawhub.ai/bonniegeng-max/skills/md-out-of-chat)
-- 版本数：22（含初始版本与待发布的 1.9.1；1.7.0 / 1.7.1 为平台卡单占号，未实际上线）
+- 版本数：23（含初始版本与 1.9.2；1.7.0 / 1.7.1 为平台卡单占号，未实际上线）
 
 > 本文件由 ClawHub registry 的逐版本发布记录回溯整理生成（2026-09-29）。此后每次发版请在此追加一条。
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
 ## [Unreleased]
+
+## [1.9.2] - 2026-12-21
+
+发布元数据修复：恢复 ClawHub 展示名 `Markdown 转手机网页 · MD Out of Chat`，功能代码无变更。
 
 ## [1.9.1] - 2026-12-15
 

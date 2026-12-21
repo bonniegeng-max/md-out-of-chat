@@ -1,10 +1,10 @@
-# md-out-of-chat v1.9.1
+# md-out-of-chat v1.9.2
 
 [![CI](https://github.com/bonniegeng-max/md-out-of-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/bonniegeng-max/md-out-of-chat/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 
-> 当前版本：**1.9.1**（待发布）。本轮修正公开 README 与 1.9.0 长图能力的冲突表述，功能代码无变更。
+> 当前版本：**1.9.2**。本轮仅修复 ClawHub 展示名，功能代码无变更。
 
 > 在 IM 里 AI 写的 Markdown 手机上看不了？md-out-of-chat 是一个纯本地、零依赖的转换器，把 .md 变成手机浏览器能直接打开的网页——表格对齐、代码一键复制、可选长截图，内容不上传。用法：对 agent 说「用 md-out-of-chat 转换这份 md」。
 
