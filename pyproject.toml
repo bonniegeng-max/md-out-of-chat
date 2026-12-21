@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "md-out-of-chat"
-version = "1.9.0"
+version = "1.9.1"
 description = "把 Markdown 从聊天里拿出来：.md → 手机可直接打开的网页"
 readme = "README.md"
 requires-python = ">=3.9"

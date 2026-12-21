@@ -33,17 +33,17 @@ Mitigation: Review the HTML before sharing and use a trusted deploy tool only af
 
 ## Skill Output:
 
-**Output Type(s):** [Code, Files]
+**Output Type(s):** [Code, Files, Images]
 
-**Output Format:** [Mobile-friendly HTML files]
+**Output Format:** [Mobile-friendly HTML files, optional long-image PNG files, and fallback long-image HTML]
 
-**Output Parameters:** [1D]
+**Output Parameters:** [1D text and 2D images]
 
-**Other Properties Related to Output:** [Local output by default; one-file and one-level folder conversion supported.]
+**Other Properties Related to Output:** [Local output by default; one-file and one-level folder conversion supported; PNG export uses an already-installed Chromium-family browser and degrades to HTML when none is available.]
 
 ## Skill Version(s):
 
-1.6.2 (source: server-resolved ClawHub release; bundled files report 1.6.1)
+1.9.1 (pending publication to ClawHub)
 
 ## Ethical Considerations:
 

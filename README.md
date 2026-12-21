@@ -1,8 +1,10 @@
-# md-out-of-chat
+# md-out-of-chat v1.9.1
 
 [![CI](https://github.com/bonniegeng-max/md-out-of-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/bonniegeng-max/md-out-of-chat/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
+
+> 当前版本：**1.9.1**（待发布）。本轮修正公开 README 与 1.9.0 长图能力的冲突表述，功能代码无变更。
 
 > 在 IM 里 AI 写的 Markdown 手机上看不了？md-out-of-chat 是一个纯本地、零依赖的转换器，把 .md 变成手机浏览器能直接打开的网页——表格对齐、代码一键复制、可选长截图，内容不上传。用法：对 agent 说「用 md-out-of-chat 转换这份 md」。
 
@@ -262,15 +264,15 @@ mypy md2share.py --ignore-missing-imports
 
 ## Privacy · 隐私
 
-- **Local by default** — `md2share.py` only produces a `.html` file. Nothing leaves your machine unless you explicitly ask for a public URL.
-- **No browser automation shipped** — the skill generates HTML only and contains no Puppeteer/Chrome code; no PNG output.
+- **Local by default** — `md2share.py` produces local `.html` output by default, and a local PNG only when `--long-image` is explicitly requested. Nothing leaves your machine unless you explicitly ask for a public URL.
+- **No bundled browser or browser driver** — the skill does not ship Puppeteer, Chrome, or a browser driver. Long-image mode finds a Chromium-family browser already installed on the machine, uses a temporary profile, and deletes it afterward; it never downloads or installs a browser.
 - **Web deploy is opt-in** — only when you explicitly request it, explicitly confirm, and your agent has a trusted deploy tool.
 - **Sandboxed local images** — local images are embedded as base64 only when they live in the same directory as the `.md` file or a subdirectory of it. **Absolute paths and `../` traversal are never embedded.** Image content is validated via magic bytes before embedding, and every embedded file path is logged to stderr for auditing.
 - **Remote images never auto-fetch** — they render as a link placeholder, so no network request is made.
 - **No telemetry** — the script does not phone home.
 
-- **默认本地跑** — `md2share.py` 只生成 `.html` 文件，**数据不出你电脑**
-- **不内置浏览器自动化** — skill 只生成 HTML，不含 Puppeteer/Chrome 代码，不输出 PNG
+- **默认本地跑** — `md2share.py` 默认生成 `.html`；只有显式使用 `--long-image` 时才在本机生成长图 PNG，**数据不出你电脑**
+- **不内置浏览器或浏览器驱动** — skill 不打包 Puppeteer、Chrome 或驱动；长图模式只调用本机已有的 Chrome / Chromium / Edge / Brave，使用一次性临时配置并在结束后删除，绝不下载或安装浏览器
 - **公开链接需明确授权** — 只有在你明确要求、明确确认、且有可信部署工具时才生成
 - **本地图片沙箱** — 只有与 `.md` 同目录或其子目录下的图片才会内嵌为 base64；**绝对路径和 `../` 遍历一律不内嵌**；内嵌前按文件头校验真实类型，每个内嵌路径都打到 stderr 供审计
 - **远程图片不自动下载** — 只渲染为链接占位，不会发起网络请求
@@ -293,13 +295,13 @@ mypy md2share.py --ignore-missing-imports
 - 嵌套列表（任意层级，有序/无序混排）
 - 图片支持：本地图片内嵌 base64（离线可看），沙箱到 .md 同目录及子目录，绝对路径和 `../` 一律不内嵌，内嵌前校验文件头类型并打印内嵌路径；远程图片渲染为链接占位（不自动发请求，保护隐私）
 - 正文自带 `# 标题` 时不再叠加文件名标题
-- 截图输出由宿主环境自带工具完成（v1.3.2 起不再内置 screenshot.sh，避免浏览器自动化代码）
+- 长图 PNG 由 `--long-image` 模式调用本机已有 Chromium 系浏览器无头截图；没有浏览器时降级为长图版 HTML（v1.8.0）
 - 脚注 `[^id]`：正文渲染为上标角标，可点击跳转，底部 NOTES 区汇总并支持回跳（论文/技术文档友好）
 - 分隔线 `---` / `***` / `___` 渲染为渐变样式分隔线
 - 暗色模式：跟随系统 `prefers-color-scheme`，右上角可手动切换并记住选择
 
-🟡 Coming next:
-- Mermaid 图表渲染
+🟡 Current boundary:
+- Mermaid 目前输出结构摘要卡，不是真正渲染的流程图；需要图像 diagram 时先在其他工具渲染成图片再内嵌
 
 ---
 
