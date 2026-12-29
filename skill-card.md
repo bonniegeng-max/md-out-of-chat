@@ -43,7 +43,7 @@ Mitigation: Review the HTML before sharing and use a trusted deploy tool only af
 
 ## Skill Version(s):
 
-1.9.2
+1.9.3
 
 ## Ethical Considerations:
 
