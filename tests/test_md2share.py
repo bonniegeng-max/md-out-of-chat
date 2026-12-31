@@ -78,6 +78,10 @@ class TestSplitRow(unittest.TestCase):
     def test_escaped_pipe_stays_in_cell(self):
         self.assertEqual(split_row(r'| a \| b | c |'), ['a | b', 'c'])
 
+    def test_escaped_pipe_at_end_of_row(self):
+        self.assertEqual(split_row(r'a | b\|'), ['a', 'b|'])
+        self.assertEqual(split_row(r'| a | b\||'), ['a', 'b|'])
+
     def test_no_outer_pipes(self):
         self.assertEqual(split_row('a | b'), ['a', 'b'])
 
