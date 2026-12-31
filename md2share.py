@@ -63,9 +63,9 @@ def split_row(line: str) -> list[str]:
     line = line.strip()
     if line.startswith('|'):
         line = line[1:]
-    if line.endswith('|'):
-        line = line[:-1]
     cells = re.split(r'(?<!\\)\|', line)
+    if len(cells) > 1 and cells[-1] == '':
+        cells.pop()
     return [c.strip().replace('\\|', '|') for c in cells]
 
 def parse_md(md_text: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
